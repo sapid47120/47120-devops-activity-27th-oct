@@ -1,0 +1,98 @@
+
+services:
+  # MySQL Database for User Service
+  mysql:
+    image: mysql:latest
+    container_name: bookstore-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: bookstore_users
+      MYSQL_USER: bookstore
+      MYSQL_PASSWORD: bookstore123
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - bookstore-network
+
+  # MongoDB Database for Catalog Service
+  mongodb:
+    image: mongo:latest
+    container_name: bookstore-mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: rootpassword
+      MONGO_INITDB_DATABASE: bookstore_catalog
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - bookstore-network
+
+  # User Service
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: bookstore-user-service
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: bookstore_users
+      DB_USER: bookstore
+      DB_PASSWORD: bookstore123
+      JWT_SECRET: your-super-secret-jwt-key
+    depends_on:
+      - mysql
+    networks:
+      - bookstore-network
+    restart: unless-stopped
+
+  # Catalog Service
+  catalog-service:
+    build:
+      context: ./catalog-service
+      dockerfile: Dockerfile
+    container_name: bookstore-catalog-service
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      MONGODB_HOST: mongodb
+      MONGODB_PORT: 27017
+      MONGODB_DATABASE: bookstore_catalog
+      MONGODB_USERNAME: root
+      MONGODB_PASSWORD: rootpassword
+    depends_on:
+      - mongodb
+    networks:
+      - bookstore-network
+    restart: unless-stopped
+
+  # Nginx Load Balancer (Optional)
+  nginx:
+    image: nginx:alpine
+    container_name: bookstore-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - user-service
+      - catalog-service
+    networks:
+      - bookstore-network
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  mongodb_data:
+
+networks:
+  bookstore-network:
+    driver: bridge
